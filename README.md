@@ -4,7 +4,7 @@ How I work with AI coding agents (Claude Code, Cursor) on production systems: a 
 
 I'm **[Ezequiel Rénnola](https://www.linkedin.com/in/ezequiel-rennola/)**, a Senior Full Stack Engineer (PHP · React · AWS) based in Buenos Aires. Since 2023 I've used this process day to day on a multi-tenant SaaS platform: production support, data fixes, a legacy-to-Laravel rebuild and security work. This repo is the generic, client-free version of it. Nothing here comes from an employer codebase.
 
-**What it changed in practice:** recurring production bugs on a legacy platform became rare once each fix came with a root-cause write-up and a rule the agent reads every session. On joining a second product, I cleared dozens of abandoned support tickets in my first week.
+**What it changed in practice:** recurring production bugs on a legacy platform became rare once each fix came with a root-cause write-up and a rule the agent reads every session. On joining a second product, I cleared its whole backlog of long-stalled support tickets in my first week.
 
 ## The short version
 
