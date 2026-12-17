@@ -1,7 +1,7 @@
 ---
 title: "Case study: the sync that only failed on weekdays"
-summary: "Completions silently stopped syncing during business hours after a database migration. Root cause: report queries holding locks for hours plus a write pattern that MySQL 8 gap locking turned into a contention point."
-updated: 2026-11-03
+summary: "Course completions silently stopped syncing during office hours after a MySQL upgrade. Root cause: a manager report that computed everything, ran for hours and held locks on the table the sync writes to. Fix: server-side pagination."
+updated: 2026-12-17
 type: case-study
 ---
 
@@ -13,7 +13,7 @@ type: case-study
 
 Learners finished online courses and the course record correctly showed *complete*. But for some of them the platform's progress tracking never updated, so certificates weren't issued and manager dashboards were wrong. No errors appeared in any log.
 
-Over ten days, about 150 learners and almost 600 course completions were affected.
+Over about two weeks, more than 150 learners and almost 600 course enrollments were affected.
 
 ## The pattern that didn't make sense
 
@@ -23,64 +23,48 @@ The first step was not a fix. It was getting the shape of the failure out of the
 |---|---|
 | Weekdays | 12–20% |
 | Saturday and Sunday | **0%** |
-| 00:00–10:00 and 21:00–23:00 | **0%** |
 | 17:00 on the worst day | **86%** |
 
-It wasn't about volume either. The busiest day of the period had zero failures, and an early-morning hour with ~90 completions was clean. Course length made no difference. The same learner could have one completion sync and the next one fail.
+It wasn't about volume either. The busiest day of the period had zero failures. Course length made no difference, and the same learner could have one completion sync and the next one fail.
 
 So something that only happens during office hours was getting in the way of a write.
 
 ## Ruling things out
 
-- **Code changes?** None deployed in the window.
-- **Data?** Every affected enrollment was valid and every tracking key existed.
-- **What changed?** A schema maintenance script had run a few days before the first failure, part of cleaning up after the MySQL 5.7 → 8.0 upgrade.
+- **What changed?** The database had recently been upgraded from MySQL 5.6 to 8.0.
+- **Missing foreign keys?** Some were missing after the upgrade. Restoring them changed nothing, so that wasn't it.
 
-A theory that fit all of this: some resource contention that only office-hours activity triggers. But that was still only a theory.
+A theory that fit the data: some contention that only office-hours activity triggers. But that was still only a theory.
 
 ## Reproduction
 
-The proof came by accident. During a business-hours peak, while trying to backfill a single affected learner (four rows), the insert failed:
+The proof came by accident. During a business-hours peak, while testing a backfill for a single affected learner (four rows), the insert failed:
 
 ```
 Error 1205: Lock wait timeout exceeded; try restarting transaction
 ```
 
-That's exactly what the sync handler hit. The handler didn't catch the exception, which is why the failures were silent.
+That's what the sync was hitting, and it failed silently.
 
-`SHOW PROCESSLIST` at the same moment showed five copies of the same report query, **running for 1 to 6+ hours each**. They came from the manager dashboard's progress report, which joins the progress table against course content for every learner in scope. Managers open that report during their working day. Nobody opens it at night or on weekends.
+`SHOW PROCESSLIST` at the same moment showed five copies of the same report query, **running for 1 to almost 7 hours each**. They came from the manager dashboard's progress report. The query is an `INSERT … SELECT` into a temporary table, so it holds locks while it runs. Managers open that report during their working day. Nobody opens it at night or on weekends.
 
-## Root cause (two layers)
+## Root cause
 
-1. **Missing indexes.** The maintenance script had silently dropped two foreign keys on the progress table. The indexes behind those keys were what made the report fast. Without them the report degraded from seconds to hours, holding locks the whole time.
-2. **A write pattern that MySQL 8 punishes.** The sync used a self-referential `REPLACE INTO … SELECT … FROM same_table`. Under MySQL 8's gap locking, that statement contends far more than it did on 5.7.
-
-Restoring the foreign keys fixed the report but **not** the sync, and failures continued for two more days. That's why "verify the fix against data" is a rule and not a suggestion. The second layer only showed up because the numbers didn't go to zero.
+The report computed progress for every section and every learner in scope, and the frontend paginated the result. After the upgrade, that same query became dramatically slower, and while it ran it blocked the sync's writes. The report's code hadn't changed. I never fully pinned down why MySQL 8 made it so much slower; the fix didn't depend on knowing that.
 
 ## Fix
 
-```sql
--- Before: self-referential REPLACE, contention-prone on MySQL 8
-REPLACE INTO progress_state (item_id, user_id, state, updated_at)
-  (SELECT item_id, user_id, state, updated_at FROM progress_state
-   WHERE user_id = :user AND item_id = :item AND state = :state)
-  UNION (SELECT :item, :user, :state, NOW())
-  LIMIT 1;
+Move pagination to the server: first fetch only the IDs for the requested page, then compute progress just for those.
 
--- After: a plain upsert
-INSERT INTO progress_state (item_id, user_id, state, updated_at)
-VALUES (:item, :user, :state, NOW()) AS new
-ON DUPLICATE KEY UPDATE state = new.state, updated_at = new.updated_at;
-```
-
-- Foreign keys and indexes restored. Results compared against a restored 5.7 backup before deploying.
-- Upsert deployed to every code path using the old pattern. Failures went from 5 the day before to **0** after deploy.
-- Backfill: the sync was re-run for the ~600 affected completions off-hours, with before/after counts.
-- Follow-ups: error handling and logging around the sync write, and a check for the same pattern in other tenants' history.
+- Applied to the four endpoints behind the report page.
+- On the largest groups it went from 4+ hours to about 50 seconds per page.
+- The lock-related failures stopped. Months later, error monitoring still showed zero lock timeouts.
+- The affected learners' tracking was backfilled afterwards.
 
 ## What the workflow contributed
 
-- **Data before theories.** The hourly and daily breakdown, written by the agent and run by me, turned "it's intermittent" into a precise signature. That signature is what pointed at human office-hours activity rather than load.
-- **The agent never touched production.** Every diagnostic and the backfill went through review. The lock timeout surfaced *because* the backfill ran as a small, reviewed test first rather than in bulk.
+- **Data before theories.** The hourly and daily breakdown, written by the agent and run by me, turned "it's intermittent" into a precise signature. That signature pointed at human office-hours activity rather than load.
+- **The agent never touched production.** Every diagnostic and the backfill went through review. The lock timeout surfaced *because* the backfill ran as a small test first rather than in bulk.
+- **Verify the fix against data.** Restoring the foreign keys looked like a fix and changed nothing. The incident was closed only when the failure numbers went to zero.
 - **One investigation doc from the first hour.** It had a timeline, hypotheses and their status, queries, and affected-user counts, with a "quick start" section at the top, so any session (or teammate) could pick it up without reading chat history.
-- **Reusable lesson recorded.** "Self-referential REPLACE plus MySQL 8 means contention; check foreign keys after schema maintenance" went into the project memory. The same root cause turned up shortly after in a related approval flow.
+- **Reusable lesson recorded.** "A report that computes everything and paginates in the frontend can hold locks for hours: limit first, compute after" went into the project memory.

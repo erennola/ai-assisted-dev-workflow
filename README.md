@@ -2,7 +2,7 @@
 
 How I work with AI coding agents (Claude Code, Cursor) on production systems: a written workflow, an example `CLAUDE.md`, MCP integrations (Jira, Linear, Confluence, Git), parallel agents, and the knowledge-base structure that keeps long-running work recoverable across sessions.
 
-I'm **[Ezequiel Rénnola](https://www.linkedin.com/in/ezequiel-rennola/)**, a Senior Full Stack Engineer (PHP · React · AWS) based in Buenos Aires. Since 2023 I've used this process day to day on a multi-tenant SaaS platform: production support, data fixes, a legacy-to-Laravel rebuild and security work. This repo is the generic, client-free version of it. Nothing here comes from an employer codebase.
+I'm **[Ezequiel Rénnola](https://www.linkedin.com/in/ezequiel-rennola/)**, a Senior Full Stack Engineer (Node.js · PHP · React · AWS) based in Buenos Aires. Since 2023 I've used this process day to day on a multi-tenant SaaS platform: production support, data fixes, testing an external rewrite against the legacy app, and security work. This repo is the generic, client-free version of it. Nothing here comes from an employer codebase.
 
 **What it changed in practice:** recurring production bugs on a legacy platform became rare once each fix came with a root-cause write-up and a rule the agent reads every session. On joining a second product, I cleared its whole backlog of long-stalled support tickets in my first week.
 
@@ -23,7 +23,7 @@ The agent is a fast, tireless pair. I stay the engineer of record.
 | Path | What it is |
 |---|---|
 | [`WORKFLOW.md`](WORKFLOW.md) | The full workflow: intake, database access rules, planning, development, review, testing, ticket hygiene, close-out, parallel agents. |
-| [`case-studies/weekday-only-sync-failure.md`](case-studies/weekday-only-sync-failure.md) | A real incident, anonymized: a sync that only failed during office hours, and how the method found two stacked root causes. |
+| [`case-studies/weekday-only-sync-failure.md`](case-studies/weekday-only-sync-failure.md) | A real incident, anonymized: a sync that only failed during office hours, and how the method traced it to a report holding locks for hours. |
 | [`examples/CLAUDE.md`](examples/CLAUDE.md) | An annotated project memory file for a fictional PHP + React app, showing what is worth putting there and what isn't. |
 | [`docs/mcp-jira-linear.md`](docs/mcp-jira-linear.md) | Connecting the agent to Jira and Linear through MCP, and the guardrails that make write access safe. |
 | [`docs/knowledge-base.md`](docs/knowledge-base.md) | How to structure agent-readable docs so they still work at 100+ files: folders, headers, size limits, indexes. |
