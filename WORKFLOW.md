@@ -12,7 +12,7 @@ This is the operating agreement between me (the engineer) and the agent. The age
 | Production data | Runs every query | Writes queries, never runs them |
 | Local data | Approves the approach | Runs queries and changes, announcing each one first |
 | Code | Approves the plan, reviews the diff | Plans, implements, tests, commits on a branch |
-| Remote and release | Pushes, merges, deploys | Never pushes or deploys |
+| Remote and release | Approves each push, merges, deploys | Pushes and opens the PR only after my OK. Never merges or deploys |
 | Tickets | Owns status, assignee, priority, scope | Reads freely. Posts informational comments when asked |
 
 ---
@@ -20,6 +20,7 @@ This is the operating agreement between me (the engineer) and the agent. The age
 ## 2. Process
 
 ### 2.1 Intake
+- **Check reality first.** Notes are a snapshot. Before planning, the agent fetches the main branch, says what landed, and checks the current status of every ticket it is about to touch.
 - I present the task with whatever I have: ticket key, screenshots, logs, a teammate's message.
 - The agent reads the ticket directly through MCP (see [`docs/mcp-jira-linear.md`](docs/mcp-jira-linear.md)), then the relevant docs from the knowledge base.
 - The agent asks questions until the problem is clear. Separate **what the reporter literally asked** from **what people believe is happening**. Beliefs often reach us verbally and are often wrong.
@@ -39,11 +40,13 @@ This matters most in an unfamiliar codebase. On joining a product I didn't know,
 - The agent writes SQL. I review it, run it, and paste the results back.
 - **Read before write.** Diagnose with `SELECT`s. Any write is a reviewed script that shows the rows it will touch before touching them, runs inside a transaction, and ends with a verification query.
 - **Batch queries.** Give me every query needed for the next step in one message, labelled, so I run them once.
+- **Test a query locally before handing it over**, against a case that should return rows. A wrong name can return an empty result that looks like good news.
 - **Never guess the schema.** Check table and column names in the repo (migrations, install SQL, models) before writing a query. A guessed column costs a full round-trip.
 
 **Local (Docker):**
 - The agent may run queries and changes directly, saying what it is about to run before it runs it.
 - Prefer a local copy of real (sanitised) data to reproduce production issues.
+- Dropping a database, volume or container needs my OK for that specific one, by name.
 
 ### 2.4 Planning
 - Anything beyond a trivial fix starts with a plan: what changes, where, why, and how we'll know it worked.
@@ -53,7 +56,7 @@ This matters most in an unfamiliar codebase. On joining a product I didn't know,
 ### 2.5 Development
 - Work on a branch named `<TICKET>-<short-description>`.
 - The agent commits. Commit messages are in English and explain the *why*.
-- The agent does **not** push. I push.
+- The agent does **not** push without my explicit OK. When I give it, it pushes the branch and opens the PR.
 - PR descriptions cover the summary, root cause, the change, how it was tested, and the risk and blast radius.
 
 ### 2.6 Review
@@ -62,8 +65,10 @@ This matters most in an unfamiliar codebase. On joining a product I didn't know,
 - Fixes land as new commits on the same branch.
 
 ### 2.7 Testing and verification
+- **Look at the screen first.** Walk the app as the user does. Use code and queries to explain what you saw, not to replace looking.
 - Reproduce locally first, then fix, then show the fix with the same reproduction.
 - Run the **same verification queries before and after** a data fix, and report counts.
+- **Say what was not tested:** local or staging, one user or all of them.
 - Staging before production when the change allows it.
 - A recurring symptom is not proof of one recurring bug. Confirm the *current* cause against current data.
 
@@ -98,7 +103,8 @@ When in doubt, leave it out. Removing text before posting is cheaper than redact
 - Running anything against production.
 - Writing SQL against a schema you haven't looked at.
 - Changing code before the approach is agreed.
-- Pushing, merging, deploying.
+- Pushing without an explicit OK. Merging or deploying at all.
+- Doing more than was asked, such as opening an extra branch or PR because it seemed useful.
 - Transitioning or re-assigning tickets.
 - Treating "the client says it's the same bug" as a diagnosis.
 - Loading an entire knowledge base or chat archive into context "just in case".
@@ -136,6 +142,7 @@ Independent work runs in parallel. Examples: sweeping 30 historical tickets agai
 
 - **One main session keeps the big picture.** It owns the plan, the status doc and the decisions. Sub-agents get a narrow, self-contained brief: goal, inputs, constraints, output format.
 - **Parallelise only what is independent.** No two agents write to the same files, branch or database at the same time.
+- **One git worktree per ticket** when two are open at once, so a branch switch never disturbs the other.
 - **Sub-agents report, the main session decides.** Findings come back as structured summaries. Nothing a sub-agent produces is merged, posted or run against production without passing through the main session and me.
 - **Same rules apply.** Sub-agents read WORKFLOW.md too. Production stays read-only.
 

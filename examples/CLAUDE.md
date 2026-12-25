@@ -39,7 +39,7 @@ npm --prefix web run build                    # production bundle
 - Local Docker: OK to run queries and changes, but say what you're about to run first.
 - Check the schema before writing SQL: `database/migrations/` and `app/Models/`.
 - Agree the approach before changing code. Present alternatives.
-- Commit on a branch named `<TICKET>-<desc>`. Don't push.
+- Commit on a branch named `<TICKET>-<desc>`. Don't push without my OK.
 - Jira/Linear: comment when asked. Never transition, re-assign or re-prioritise without my explicit OK.
 - English for code, commits, PRs and docs.
 
